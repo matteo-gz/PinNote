@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -21,10 +20,9 @@ namespace PinNote
         private readonly Application _app;
         private readonly StorageService _storage;
         private readonly uint _activateBroadcastMsg;
-        private readonly List<NoteWindow> _windows = new List<NoteWindow>();
 
         private AppStateData _state;
-        private NoteWindow _lastActiveWindow;
+        private NoteWindow _mainWindow;
         private SettingsWindow _settingsWindow;
         private HwndSource _messageSink;
         private bool _hotKeyRegistered;
@@ -71,7 +69,7 @@ namespace PinNote
             InitializeIcons();
             _state = _storage.LoadOrInitialize();
 
-            // If user had enabled Auto-Start previously and moved PinNote.exe, keep registry path synced automatically
+            // Keep auto-start executable path synced if previously enabled and user moved PinNote.exe
             if (IsAutoStartEnabled())
             {
                 SetAutoStartEnabled(true);
@@ -84,29 +82,18 @@ namespace PinNote
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             _app.SessionEnding += OnSessionEnding;
 
-            // Create windows for all stored notes
-            bool anyVisible = false;
-            for (int i = 0; i < _state.Notes.Count; i++)
-            {
-                NoteData noteData = _state.Notes[i];
-                NoteWindow win = CreateWindowForNote(noteData, i);
-                if (!noteData.IsHidden)
-                {
-                    win.Show();
-                    anyVisible = true;
-                }
-            }
+            NoteData primaryNote = _state.Notes[0];
+            _mainWindow = new NoteWindow(
+                primaryNote,
+                _wpfWindowIcon,
+                GetFormattedCurrentHotKey,
+                OnNoteStateChanged,
+                OpenSettingsWindow,
+                OnNoteHiddenToTray);
 
-            // If every single note was hidden on previous exit, unhide the first one on explicit launch so user sees feedback
-            if (!anyVisible && _windows.Count > 0)
-            {
-                _windows[0].ShowAndFocusInput();
-                SaveState(true);
-            }
-            else if (_windows.Count > 0)
-            {
-                _lastActiveWindow = _windows[0];
-            }
+            // Always show the single note cleanly on explicit launch
+            _mainWindow.ShowAndFocusInput();
+            SaveState(true);
         }
 
         private string GetFormattedCurrentHotKey()
@@ -116,24 +103,6 @@ namespace PinNote
                 return HotKeyHelper.Format(HotKeyHelper.DefaultModifiers, HotKeyHelper.DefaultVk);
             }
             return HotKeyHelper.Format(_state.HotKeyModifiers, _state.HotKeyVk);
-        }
-
-        private NoteWindow CreateWindowForNote(NoteData data, int cascadeIndex)
-        {
-            NoteWindow win = new NoteWindow(
-                data,
-                cascadeIndex,
-                _wpfWindowIcon,
-                GetFormattedCurrentHotKey,
-                OnNoteStateChanged,
-                CreateNewNoteInteractive,
-                OpenSettingsWindow,
-                DeleteNoteInteractive,
-                OnNoteHiddenToTray);
-
-            win.Activated += (s, e) => { _lastActiveWindow = win; };
-            _windows.Add(win);
-            return win;
         }
 
         private void OnNoteStateChanged(bool immediate)
@@ -176,111 +145,9 @@ namespace PinNote
             _settingsWindow.Activate();
         }
 
-        public void CreateNewNoteInteractive()
+        private void OnNoteHiddenToTray()
         {
-            NoteData note = new NoteData();
-            note.IsPinned = true;
-            if (_lastActiveWindow != null)
-            {
-                note.ThemeIndex = (_lastActiveWindow.Data.ThemeIndex + 1) % ThemePalette.All.Length;
-                note.FontSize = _lastActiveWindow.Data.FontSize;
-            }
-
-            _state.Notes.Add(note);
-            NoteWindow win = CreateWindowForNote(note, _windows.Count - 1);
-
-            if (_lastActiveWindow != null && _lastActiveWindow.IsVisible)
-            {
-                win.Left = _lastActiveWindow.Left + 28;
-                win.Top = _lastActiveWindow.Top + 28;
-                note.Left = win.Left;
-                note.Top = win.Top;
-                note.HasPosition = true;
-                win.EnsureVisibleOnScreen(_windows.Count - 1);
-            }
-
-            win.ShowAndFocusInput();
-            _lastActiveWindow = win;
-            SaveState(true);
-        }
-
-        private void DeleteNoteInteractive(NoteWindow target)
-        {
-            if (target == null)
-            {
-                return;
-            }
-
-            if (target.Data.HasAnyContent())
-            {
-                MessageBoxResult res = MessageBox.Show(
-                    target,
-                    "确定要删除这张便签吗？其中的待办与文字将被清空。",
-                    "PinNote 删除确认",
-                    MessageBoxButton.OKCancel,
-                    MessageBoxImage.Question,
-                    MessageBoxResult.Cancel);
-
-                if (res != MessageBoxResult.OK)
-                {
-                    return;
-                }
-            }
-
-            if (_windows.Count <= 1)
-            {
-                target.Data.Todos.Clear();
-                target.Data.FreeText = string.Empty;
-                int theme = target.Data.ThemeIndex;
-                double left = target.Left;
-                double top = target.Top;
-                double width = target.Width;
-                double height = target.Height;
-
-                _windows.Remove(target);
-                _state.Notes.Remove(target.Data);
-                target.ForceCloseWindow();
-
-                NoteData fresh = new NoteData();
-                fresh.ThemeIndex = theme;
-                fresh.Left = left;
-                fresh.Top = top;
-                fresh.Width = width;
-                fresh.Height = height;
-                fresh.HasPosition = true;
-                fresh.IsPinned = true;
-
-                _state.Notes.Add(fresh);
-                NoteWindow freshWin = CreateWindowForNote(fresh, 0);
-                freshWin.ShowAndFocusInput();
-                _lastActiveWindow = freshWin;
-                SaveState(true);
-                return;
-            }
-
-            _windows.Remove(target);
-            _state.Notes.Remove(target.Data);
-            if (_lastActiveWindow == target)
-            {
-                _lastActiveWindow = _windows.Count > 0 ? _windows[_windows.Count - 1] : null;
-            }
-            target.ForceCloseWindow();
-            SaveState(true);
-        }
-
-        private void OnNoteHiddenToTray(NoteWindow hiddenWin)
-        {
-            bool anyStillVisible = false;
-            for (int i = 0; i < _windows.Count; i++)
-            {
-                if (_windows[i].IsVisible)
-                {
-                    anyStillVisible = true;
-                    break;
-                }
-            }
-
-            if (!anyStillVisible && !_shownHideBalloonOnce && _notifyIcon != null)
+            if (!_shownHideBalloonOnce && _notifyIcon != null)
             {
                 _shownHideBalloonOnce = true;
                 string hkText = GetFormattedCurrentHotKey();
@@ -296,80 +163,34 @@ namespace PinNote
             }
         }
 
-        public void ActivateAndFocusPrimaryNote()
+        public void ActivateAndFocusNote()
         {
-            if (_windows.Count == 0)
+            if (_mainWindow == null)
             {
-                CreateNewNoteInteractive();
                 return;
             }
-
-            bool anyUnhidden = false;
-            for (int i = 0; i < _windows.Count; i++)
-            {
-                if (!_windows[i].Data.IsHidden)
-                {
-                    anyUnhidden = true;
-                    break;
-                }
-            }
-
-            for (int i = 0; i < _windows.Count; i++)
-            {
-                NoteWindow w = _windows[i];
-                if (!anyUnhidden || !w.Data.IsHidden)
-                {
-                    w.EnsureVisibleOnScreen(i);
-                    w.ShowWithoutStealingFocus();
-                }
-            }
-
-            NoteWindow focusTarget = _lastActiveWindow;
-            if (focusTarget == null || !focusTarget.IsVisible)
-            {
-                focusTarget = _windows[0];
-            }
-
-            focusTarget.ShowAndFocusInput();
+            _mainWindow.EnsureVisibleOnScreen();
+            _mainWindow.ShowAndFocusInput();
             SaveState(true);
         }
 
-        private void ShowAllNotes()
+        private void HideNote()
         {
-            for (int i = 0; i < _windows.Count; i++)
+            if (_mainWindow == null)
             {
-                _windows[i].EnsureVisibleOnScreen(i);
-                _windows[i].ShowWithoutStealingFocus();
+                return;
             }
-            if (_windows.Count > 0)
-            {
-                NoteWindow target = _lastActiveWindow ?? _windows[0];
-                target.ShowAndFocusInput();
-            }
-            SaveState(true);
+            _mainWindow.HideNoteToTray();
         }
 
-        private void HideAllNotes()
+        private void ResetPositionToMainScreen()
         {
-            for (int i = 0; i < _windows.Count; i++)
+            if (_mainWindow == null)
             {
-                _windows[i].Data.IsHidden = true;
-                _windows[i].Hide();
+                return;
             }
-            SaveState(true);
-        }
-
-        private void ResetAllPositionsToMainScreen()
-        {
-            for (int i = 0; i < _windows.Count; i++)
-            {
-                _windows[i].PlaceAtDefaultSpot(i);
-                _windows[i].ShowWithoutStealingFocus();
-            }
-            if (_windows.Count > 0)
-            {
-                _windows[0].ShowAndFocusInput();
-            }
+            _mainWindow.PlaceAtDefaultSpot();
+            _mainWindow.ShowAndFocusInput();
             SaveState(true);
         }
 
@@ -397,7 +218,7 @@ namespace PinNote
                 handled = true;
                 if (!_hotKeyPausedForRecording)
                 {
-                    ActivateAndFocusPrimaryNote();
+                    ActivateAndFocusNote();
                 }
                 return IntPtr.Zero;
             }
@@ -405,7 +226,7 @@ namespace PinNote
             if (_activateBroadcastMsg != 0 && (uint)msg == _activateBroadcastMsg)
             {
                 handled = true;
-                ActivateAndFocusPrimaryNote();
+                ActivateAndFocusNote();
                 return IntPtr.Zero;
             }
 
@@ -465,9 +286,9 @@ namespace PinNote
             RegisterConfiguredHotKey();
             UpdateTrayTooltipAndMenu();
 
-            for (int i = 0; i < _windows.Count; i++)
+            if (_mainWindow != null)
             {
-                _windows[i].RefreshDynamicLabels();
+                _mainWindow.RefreshDynamicLabels();
             }
 
             SaveState(true);
@@ -548,21 +369,15 @@ namespace PinNote
             _trayMenu = new WinForms.ContextMenuStrip();
             _trayMenu.Font = new Font("Microsoft YaHei UI", 9f);
 
-            WinForms.ToolStripMenuItem miShow = new WinForms.ToolStripMenuItem("显示并聚焦便签");
+            WinForms.ToolStripMenuItem miShow = new WinForms.ToolStripMenuItem("显示 / 聚焦便签");
             miShow.Font = new Font(_trayMenu.Font, System.Drawing.FontStyle.Bold);
-            miShow.Click += (s, e) => ActivateAndFocusPrimaryNote();
+            miShow.Click += (s, e) => ActivateAndFocusNote();
 
-            WinForms.ToolStripMenuItem miNew = new WinForms.ToolStripMenuItem("新建便签 (+)");
-            miNew.Click += (s, e) => CreateNewNoteInteractive();
+            WinForms.ToolStripMenuItem miHide = new WinForms.ToolStripMenuItem("收起到托盘");
+            miHide.Click += (s, e) => HideNote();
 
-            WinForms.ToolStripMenuItem miShowAll = new WinForms.ToolStripMenuItem("全部显示");
-            miShowAll.Click += (s, e) => ShowAllNotes();
-
-            WinForms.ToolStripMenuItem miHideAll = new WinForms.ToolStripMenuItem("全部收起");
-            miHideAll.Click += (s, e) => HideAllNotes();
-
-            WinForms.ToolStripMenuItem miResetPos = new WinForms.ToolStripMenuItem("找回便签（重置回主屏右上角）");
-            miResetPos.Click += (s, e) => ResetAllPositionsToMainScreen();
+            WinForms.ToolStripMenuItem miResetPos = new WinForms.ToolStripMenuItem("找回便签（重置回屏幕右上角）");
+            miResetPos.Click += (s, e) => ResetPositionToMainScreen();
 
             _miSettings = new WinForms.ToolStripMenuItem();
             _miSettings.Click += (s, e) => OpenSettingsWindow();
@@ -596,10 +411,7 @@ namespace PinNote
             };
 
             _trayMenu.Items.Add(miShow);
-            _trayMenu.Items.Add(miNew);
-            _trayMenu.Items.Add(new WinForms.ToolStripSeparator());
-            _trayMenu.Items.Add(miShowAll);
-            _trayMenu.Items.Add(miHideAll);
+            _trayMenu.Items.Add(miHide);
             _trayMenu.Items.Add(miResetPos);
             _trayMenu.Items.Add(new WinForms.ToolStripSeparator());
             _trayMenu.Items.Add(_miSettings);
@@ -617,7 +429,7 @@ namespace PinNote
             {
                 if (e.Button == WinForms.MouseButtons.Left)
                 {
-                    ActivateAndFocusPrimaryNote();
+                    ActivateAndFocusNote();
                 }
             };
 
@@ -685,12 +497,9 @@ namespace PinNote
 
         private void OnDisplaySettingsChanged(object sender, EventArgs e)
         {
-            for (int i = 0; i < _windows.Count; i++)
+            if (_mainWindow != null && _mainWindow.IsVisible)
             {
-                if (_windows[i].IsVisible)
-                {
-                    _windows[i].EnsureVisibleOnScreen(i);
-                }
+                _mainWindow.EnsureVisibleOnScreen();
             }
         }
 
@@ -742,11 +551,11 @@ namespace PinNote
                 _trayDrawingIcon = null;
             }
 
-            for (int i = _windows.Count - 1; i >= 0; i--)
+            if (_mainWindow != null)
             {
-                try { _windows[i].ForceCloseWindow(); } catch { }
+                try { _mainWindow.ForceCloseWindow(); } catch { }
+                _mainWindow = null;
             }
-            _windows.Clear();
 
             if (_messageSink != null)
             {

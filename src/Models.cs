@@ -98,7 +98,7 @@ namespace PinNote
             OpacityLevel = 0;
             FontSize = 14.5;
             HasPosition = false;
-            Width = 340;
+            Width = 330;
             Height = 350;
             IsHidden = false;
             FreeText = string.Empty;
@@ -133,9 +133,9 @@ namespace PinNote
             {
                 FontSize = 14.5;
             }
-            if (double.IsNaN(Width) || double.IsInfinity(Width) || Width < 305.0)
+            if (double.IsNaN(Width) || double.IsInfinity(Width) || Width < 290.0)
             {
-                Width = 340.0;
+                Width = 330.0;
             }
             if (double.IsNaN(Height) || double.IsInfinity(Height) || Height < 200.0)
             {
@@ -226,6 +226,27 @@ namespace PinNote
                 {
                     Notes[i].Sanitize();
                 }
+            }
+
+            // Enforce single-window design: non-destructively merge any extra legacy notes into Notes[0]
+            if (Notes.Count > 1)
+            {
+                NoteData primary = Notes[0];
+                for (int i = 1; i < Notes.Count; i++)
+                {
+                    NoteData extra = Notes[i];
+                    if (extra.Todos != null && extra.Todos.Count > 0)
+                    {
+                        primary.Todos.AddRange(extra.Todos);
+                    }
+                    if (!string.IsNullOrWhiteSpace(extra.FreeText) && extra.FreeText != primary.FreeText)
+                    {
+                        primary.FreeText = string.IsNullOrWhiteSpace(primary.FreeText)
+                            ? extra.FreeText
+                            : (primary.FreeText.TrimEnd() + "\r\n\r\n" + extra.FreeText.Trim());
+                    }
+                }
+                Notes.RemoveRange(1, Notes.Count - 1);
             }
         }
     }

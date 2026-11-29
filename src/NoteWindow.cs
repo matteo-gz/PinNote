@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -16,21 +15,17 @@ namespace PinNote
         private static readonly FontFamily UiFont = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
         // Crisp vector geometries (24x24 coordinate space)
-        private static readonly Geometry GeoPlus = CreateFrozenGeometry("M 12,5 L 12,19 M 5,12 L 19,12");
         private static readonly Geometry GeoClose = CreateFrozenGeometry("M 6,6 L 18,18 M 18,6 L 6,18");
         private static readonly Geometry GeoCheck = CreateFrozenGeometry("M 4.5,12.5 L 9.5,17.5 L 19.5,6.5");
         private static readonly Geometry GeoPin = CreateFrozenGeometry("M 15,4 L 20,9 L 18.5,10.5 L 17,9.5 L 13.5,13 L 14,17 L 12.5,18.5 L 9.5,15.5 L 5,20 L 4,19 L 8.5,14.5 L 5.5,11.5 L 7,10 L 11,10.5 L 14.5,7 L 13.5,5.5 Z");
         private static readonly Geometry GeoGear = CreateFrozenGeometry("M 12,3.6 L 12,6.2 M 12,17.8 L 12,20.4 M 3.6,12 L 6.2,12 M 17.8,12 L 20.4,12 M 6.1,6.1 L 7.9,7.9 M 16.1,16.1 L 17.9,17.9 M 17.9,6.1 L 16.1,7.9 M 7.9,16.1 L 6.1,17.9 M 12,6.5 A 5.5,5.5 0 1 1 11.99,6.5 Z M 12,9.8 A 2.2,2.2 0 1 1 11.99,9.8 Z");
-        private static readonly Geometry GeoTrash = CreateFrozenGeometry("M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7");
         private static readonly Geometry GeoOpacity = CreateFrozenGeometry("M 12,4 A 8,8 0 1 1 11.99,4 Z M 12,4 L 12,20");
 
         private readonly NoteData _data;
         private readonly Func<string> _getHotKeyLabel;
         private readonly Action<bool> _onStateChanged;
-        private readonly Action _onRequestNewNote;
         private readonly Action _onRequestOpenSettings;
-        private readonly Action<NoteWindow> _onRequestDeleteNote;
-        private readonly Action<NoteWindow> _onNoteHidden;
+        private readonly Action _onNoteHidden;
 
         private IntPtr _hwnd;
         private bool _isInitializing;
@@ -38,10 +33,9 @@ namespace PinNote
         private bool _suppressTextEvent;
         private string _editingTodoId;
 
-        // UI Elements
+        // Header UI Elements
         private Border _rootBorder;
         private Border _headerBorder;
-        private Button _btnNew;
         private Border _modeChecklistTab;
         private TextBlock _modeChecklistText;
         private Border _modeMemoTab;
@@ -54,7 +48,6 @@ namespace PinNote
         private Path _pinIconPath;
         private TextBlock _pinLabel;
         private Button _btnSettings;
-        private Button _btnDeleteNote;
         private Button _btnHideNote;
 
         // Checklist Mode Views
@@ -62,7 +55,6 @@ namespace PinNote
         private Border _quickInputBorder;
         private TextBox _quickInputBox;
         private TextBlock _quickInputWatermark;
-        private Button _quickAddBtn;
         private ScrollViewer _todoScrollViewer;
         private StackPanel _todoStack;
         private Border _footerBorder;
@@ -81,21 +73,16 @@ namespace PinNote
 
         public NoteWindow(
             NoteData data,
-            int cascadeIndex,
-            System.Windows.Media.ImageSource windowIcon,
+            ImageSource windowIcon,
             Func<string> getHotKeyLabel,
             Action<bool> onStateChanged,
-            Action onRequestNewNote,
             Action onRequestOpenSettings,
-            Action<NoteWindow> onRequestDeleteNote,
-            Action<NoteWindow> onNoteHidden)
+            Action onNoteHidden)
         {
             _data = data;
             _getHotKeyLabel = getHotKeyLabel;
             _onStateChanged = onStateChanged;
-            _onRequestNewNote = onRequestNewNote;
             _onRequestOpenSettings = onRequestOpenSettings;
-            _onRequestDeleteNote = onRequestDeleteNote;
             _onNoteHidden = onNoteHidden;
 
             _isInitializing = true;
@@ -109,13 +96,13 @@ namespace PinNote
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.CanResize;
             AllowsTransparency = false;
-            ShowInTaskbar = true; // Visible in taskbar when open; hides cleanly to tray when closed via X
+            ShowInTaskbar = true;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
 
-            MinWidth = 305;
+            MinWidth = 290;
             MinHeight = 200;
             Width = _data.Width;
             Height = _data.Height;
@@ -129,7 +116,7 @@ namespace PinNote
             WindowChrome.SetWindowChrome(this, chrome);
 
             BuildVisualTree();
-            ApplyInitialPosition(cascadeIndex);
+            ApplyInitialPosition();
             ApplyTheme();
             ApplyModeView();
             ApplyFontSize();
@@ -164,36 +151,22 @@ namespace PinNote
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            // ================= HEADER BAR =================
+            // ================= CLEAN 3-COLUMN HEADER BAR (NEVER CLIPS RIGHT EDGE) =================
             _headerBorder = new Border();
             _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
-            _headerBorder.Padding = new Thickness(6, 0, 6, 0);
+            _headerBorder.Padding = new Thickness(8, 0, 8, 0);
+            _headerBorder.Background = Brushes.Transparent;
             _headerBorder.MouseLeftButtonDown += OnHeaderMouseLeftButtonDown;
 
-            DockPanel headerDock = new DockPanel();
-            headerDock.LastChildFill = false;
+            Grid headerGrid = new Grid();
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // Left controls
+            // Left controls: [ ☑ 清单 | ✎ 便签 ] + Color Dot
             StackPanel leftBar = new StackPanel();
             leftBar.Orientation = Orientation.Horizontal;
             leftBar.VerticalAlignment = VerticalAlignment.Center;
-            DockPanel.SetDock(leftBar, Dock.Left);
-
-            _btnNew = CreateIconButton(GeoPlus, 13, "新建便签 (Ctrl+N)");
-            _btnNew.Click += (s, e) =>
-            {
-                if (_onRequestNewNote != null)
-                {
-                    _onRequestNewNote();
-                }
-            };
-            leftBar.Children.Add(_btnNew);
-
-            // Mode Segmented Switch: [ 清单 | 便签 ]
-            StackPanel modeSwitchPanel = new StackPanel();
-            modeSwitchPanel.Orientation = Orientation.Horizontal;
-            modeSwitchPanel.Margin = new Thickness(4, 0, 4, 0);
-            modeSwitchPanel.VerticalAlignment = VerticalAlignment.Center;
 
             _modeChecklistTab = CreateModeTab("☑ 清单", "待办清单模式：回车秒加、完成打勾 (Ctrl+Tab 切换)", out _modeChecklistText);
             _modeChecklistTab.MouseLeftButtonDown += (s, e) =>
@@ -203,33 +176,35 @@ namespace PinNote
             };
 
             _modeMemoTab = CreateModeTab("✎ 便签", "自由便签模式：整块随手记 (Ctrl+Tab 切换)", out _modeMemoText);
-            _modeMemoTab.Margin = new Thickness(2, 0, 0, 0);
+            _modeMemoTab.Margin = new Thickness(2, 0, 4, 0);
             _modeMemoTab.MouseLeftButtonDown += (s, e) =>
             {
                 e.Handled = true;
                 SetMode(1);
             };
 
-            modeSwitchPanel.Children.Add(_modeChecklistTab);
-            modeSwitchPanel.Children.Add(_modeMemoTab);
-            leftBar.Children.Add(modeSwitchPanel);
+            leftBar.Children.Add(_modeChecklistTab);
+            leftBar.Children.Add(_modeMemoTab);
 
-            // Theme button
             _themeDot = new Ellipse();
             _themeDot.Width = 12;
             _themeDot.Height = 12;
             _themeDot.StrokeThickness = 1;
-            _btnTheme = CreateCustomButton(_themeDot, "切换便签颜色");
+            _btnTheme = CreateCustomButton(_themeDot, "切换便签配色");
+            _btnTheme.Width = 24;
+            _btnTheme.Height = 24;
+            _btnTheme.Padding = new Thickness(0);
             _btnTheme.Click += (s, e) => CycleTheme();
             leftBar.Children.Add(_btnTheme);
 
-            // Right controls
+            Grid.SetColumn(leftBar, 0);
+            headerGrid.Children.Add(leftBar);
+
+            // Right controls: Opacity + Pin + Settings + Hide(✕)
             StackPanel rightBar = new StackPanel();
             rightBar.Orientation = Orientation.Horizontal;
             rightBar.VerticalAlignment = VerticalAlignment.Center;
-            DockPanel.SetDock(rightBar, Dock.Right);
 
-            // Opacity button
             StackPanel opacityContent = new StackPanel();
             opacityContent.Orientation = Orientation.Horizontal;
             opacityContent.VerticalAlignment = VerticalAlignment.Center;
@@ -242,11 +217,12 @@ namespace PinNote
             opacityContent.Children.Add(_opacityLabel);
 
             _btnOpacity = CreateCustomButton(opacityContent, "调节窗口透明度 (100% / 85% / 68%)");
+            _btnOpacity.Height = 24;
+            _btnOpacity.Padding = new Thickness(5, 0, 5, 0);
             _btnOpacity.Tag = opacityPath;
             _btnOpacity.Click += (s, e) => CycleOpacity();
             rightBar.Children.Add(_btnOpacity);
 
-            // Pin button (Most important visual indicator!)
             StackPanel pinContent = new StackPanel();
             pinContent.Orientation = Orientation.Horizontal;
             pinContent.VerticalAlignment = VerticalAlignment.Center;
@@ -260,12 +236,12 @@ namespace PinNote
             pinContent.Children.Add(_pinLabel);
 
             _btnPin = CreateCustomButton(pinContent, "切换始终置顶 (Ctrl+T)");
-            _btnPin.Padding = new Thickness(5, 3, 5, 3);
-            _btnPin.Margin = new Thickness(1, 0, 1, 0);
+            _btnPin.Height = 24;
+            _btnPin.Padding = new Thickness(6, 0, 6, 0);
+            _btnPin.Margin = new Thickness(2, 0, 2, 0);
             _btnPin.Click += (s, e) => TogglePin();
             rightBar.Children.Add(_btnPin);
 
-            // Settings & About button (hotkey, auto-start, version)
             _btnSettings = CreateIconButton(GeoGear, 12.5, string.Format("设置与关于 (v{0} · Ctrl+,)", Program.AppVersion));
             _btnSettings.Click += (s, e) =>
             {
@@ -276,25 +252,15 @@ namespace PinNote
             };
             rightBar.Children.Add(_btnSettings);
 
-            // Delete note button
-            _btnDeleteNote = CreateIconButton(GeoTrash, 12, "删除此张便签");
-            _btnDeleteNote.Click += (s, e) =>
-            {
-                if (_onRequestDeleteNote != null)
-                {
-                    _onRequestDeleteNote(this);
-                }
-            };
-            rightBar.Children.Add(_btnDeleteNote);
-
-            // Hide to tray button
             _btnHideNote = CreateIconButton(GeoClose, 11, GetHideButtonTooltip());
+            _btnHideNote.Margin = new Thickness(2, 0, 0, 0);
             _btnHideNote.Click += (s, e) => HideNoteToTray();
             rightBar.Children.Add(_btnHideNote);
 
-            headerDock.Children.Add(leftBar);
-            headerDock.Children.Add(rightBar);
-            _headerBorder.Child = headerDock;
+            Grid.SetColumn(rightBar, 2);
+            headerGrid.Children.Add(rightBar);
+
+            _headerBorder.Child = headerGrid;
             Grid.SetRow(_headerBorder, 0);
             mainGrid.Children.Add(_headerBorder);
 
@@ -308,22 +274,20 @@ namespace PinNote
             _checklistContainer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _checklistContainer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Quick input box
+            // Clean Quick Input Box (Enter to pin, zero redundant + icon)
             _quickInputBorder = new Border();
             _quickInputBorder.Margin = new Thickness(10, 9, 10, 6);
             _quickInputBorder.CornerRadius = new CornerRadius(6);
             _quickInputBorder.BorderThickness = new Thickness(1);
-            _quickInputBorder.Padding = new Thickness(8, 5, 4, 5);
+            _quickInputBorder.Padding = new Thickness(9, 6, 9, 6);
 
             Grid quickInputGrid = new Grid();
-            quickInputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            quickInputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             _quickInputWatermark = new TextBlock();
-            _quickInputWatermark.Text = "交代自己一件事，回车钉住...";
+            _quickInputWatermark.Text = "交代自己一件事，按回车钉住...";
             _quickInputWatermark.IsHitTestVisible = false;
             _quickInputWatermark.VerticalAlignment = VerticalAlignment.Center;
-            _quickInputWatermark.Margin = new Thickness(2, 0, 0, 0);
+            _quickInputWatermark.Margin = new Thickness(1, 0, 0, 0);
 
             _quickInputBox = new TextBox();
             _quickInputBox.Background = Brushes.Transparent;
@@ -346,15 +310,8 @@ namespace PinNote
                 }
             };
 
-            _quickAddBtn = CreateIconButton(GeoPlus, 12, "添加待办 (Enter)");
-            _quickAddBtn.Width = 24;
-            _quickAddBtn.Height = 24;
-            _quickAddBtn.Click += (s, e) => CommitQuickInput();
-            Grid.SetColumn(_quickAddBtn, 1);
-
             quickInputGrid.Children.Add(_quickInputWatermark);
             quickInputGrid.Children.Add(_quickInputBox);
-            quickInputGrid.Children.Add(_quickAddBtn);
             _quickInputBorder.Child = quickInputGrid;
             Grid.SetRow(_quickInputBorder, 0);
             _checklistContainer.Children.Add(_quickInputBorder);
@@ -456,13 +413,13 @@ namespace PinNote
         {
             Border b = new Border();
             b.CornerRadius = new CornerRadius(4);
-            b.Padding = new Thickness(5, 2.5, 5, 2.5);
+            b.Padding = new Thickness(6, 2.5, 6, 2.5);
             b.Cursor = Cursors.Hand;
             b.ToolTip = tooltip;
 
             TextBlock tb = new TextBlock();
             tb.Text = text;
-            tb.FontSize = 11;
+            tb.FontSize = 11.5;
             tb.VerticalAlignment = VerticalAlignment.Center;
             b.Child = tb;
             labelOut = tb;
@@ -576,12 +533,10 @@ namespace PinNote
 
         private void OnWindowDeactivated(object sender, EventArgs e)
         {
-            // Re-assert Win32 HWND_TOPMOST without stealing focus so full-screen / modern apps cannot bury it
             if (_data.IsPinned)
             {
                 ApplyPinToNative(true);
             }
-            // Force immediate disk flush whenever user clicks away from the note
             NotifyStateChanged(true);
         }
 
@@ -633,7 +588,6 @@ namespace PinNote
                 }
                 catch
                 {
-                    // Guard against ultra-fast tap release race
                 }
             }
         }
@@ -643,15 +597,7 @@ namespace PinNote
             ModifierKeys mods = Keyboard.Modifiers;
             if (mods == ModifierKeys.Control)
             {
-                if (e.Key == Key.N)
-                {
-                    e.Handled = true;
-                    if (_onRequestNewNote != null)
-                    {
-                        _onRequestNewNote();
-                    }
-                }
-                else if (e.Key == Key.T)
+                if (e.Key == Key.T)
                 {
                     e.Handled = true;
                     TogglePin();
@@ -684,6 +630,7 @@ namespace PinNote
                     e.Handled = true;
                     _data.FontSize = 14.5;
                     ApplyFontSize();
+                    RebuildTodoList();
                     NotifyStateChanged(false);
                 }
             }
@@ -709,26 +656,25 @@ namespace PinNote
 
         // ================= POSITIONING & OFF-SCREEN SELF-HEALING =================
 
-        private void ApplyInitialPosition(int cascadeIndex)
+        private void ApplyInitialPosition()
         {
             if (_data.HasPosition)
             {
                 Left = _data.Left;
                 Top = _data.Top;
-                EnsureVisibleOnScreen(cascadeIndex);
+                EnsureVisibleOnScreen();
             }
             else
             {
-                PlaceAtDefaultSpot(cascadeIndex);
+                PlaceAtDefaultSpot();
             }
         }
 
-        public void PlaceAtDefaultSpot(int cascadeIndex)
+        public void PlaceAtDefaultSpot()
         {
             Rect workArea = SystemParameters.WorkArea;
-            double offset = (cascadeIndex % 6) * 28.0;
-            double targetLeft = workArea.Right - Width - 28.0 - offset;
-            double targetTop = workArea.Top + 36.0 + offset;
+            double targetLeft = workArea.Right - Width - 32.0;
+            double targetTop = workArea.Top + 40.0;
 
             if (targetLeft < workArea.Left + 10)
             {
@@ -746,20 +692,19 @@ namespace PinNote
             _data.HasPosition = true;
         }
 
-        public void EnsureVisibleOnScreen(int cascadeIndex)
+        public void EnsureVisibleOnScreen()
         {
             double vLeft = SystemParameters.VirtualScreenLeft;
             double vTop = SystemParameters.VirtualScreenTop;
             double vRight = vLeft + SystemParameters.VirtualScreenWidth;
             double vBottom = vTop + SystemParameters.VirtualScreenHeight;
 
-            // Ensure at least 90x36 px of the note's top header bar is reachable inside visible monitors
             bool horizontallyVisible = (Left + Width >= vLeft + 90) && (Left <= vRight - 90);
             bool verticallyVisible = (Top >= vTop - 8) && (Top <= vBottom - 48);
 
             if (!horizontallyVisible || !verticallyVisible)
             {
-                PlaceAtDefaultSpot(cascadeIndex);
+                PlaceAtDefaultSpot();
                 NotifyStateChanged(true);
             }
         }
@@ -770,14 +715,6 @@ namespace PinNote
         {
             _data.IsPinned = !_data.IsPinned;
             ApplyPinToNative(false);
-            ApplyTheme();
-            NotifyStateChanged(true);
-        }
-
-        public void SetPinned(bool pinned)
-        {
-            _data.IsPinned = pinned;
-            ApplyPinToNative(true);
             ApplyTheme();
             NotifyStateChanged(true);
         }
@@ -904,10 +841,7 @@ namespace PinNote
             _headerBorder.Background = p.HeaderBg;
             _headerBorder.BorderBrush = p.WindowBorder;
 
-            // Header icons color
-            SetIconBrush(_btnNew, p.PrimaryText);
             SetIconBrush(_btnSettings, p.SecondaryText);
-            SetIconBrush(_btnDeleteNote, p.SecondaryText);
             SetIconBrush(_btnHideNote, p.PrimaryText);
 
             Path opacityPath = _btnOpacity.Tag as Path;
@@ -918,12 +852,10 @@ namespace PinNote
             _opacityLabel.Foreground = p.SecondaryText;
             UpdateOpacityBadge();
 
-            // Theme dot shows next/current accent clearly
             _themeDot.Fill = p.SwatchBrush;
             _themeDot.Stroke = p.SecondaryText;
             _btnTheme.ToolTip = string.Format("切换便签颜色（当前：{0}）", p.Name);
 
-            // Mode switch tabs
             if (_data.Mode == 0)
             {
                 _modeChecklistTab.Background = p.WindowBg;
@@ -945,13 +877,12 @@ namespace PinNote
                 _modeChecklistText.FontWeight = FontWeights.Normal;
             }
 
-            // Pin button state
             if (_data.IsPinned)
             {
                 _btnPin.Background = p.PinActiveBg;
                 _pinIconPath.Stroke = p.PinActiveFg;
                 _pinIconPath.Fill = p.PinActiveFg;
-                _pinLabel.Text = "已钉";
+                _pinLabel.Text = "已置顶";
                 _pinLabel.Foreground = p.PinActiveFg;
                 _btnPin.ToolTip = "当前已钉在最顶层（点击或按 Ctrl+T 取消置顶）";
             }
@@ -965,13 +896,11 @@ namespace PinNote
                 _btnPin.ToolTip = "当前未置顶（点击或按 Ctrl+T 钉在屏幕最顶层）";
             }
 
-            // Quick Input & Memo colors
             _quickInputBorder.Background = p.InputBg;
             _quickInputBorder.BorderBrush = p.InputBorder;
             _quickInputBox.Foreground = p.PrimaryText;
             _quickInputBox.CaretBrush = p.PrimaryText;
             _quickInputWatermark.Foreground = p.DoneText;
-            SetIconBrush(_quickAddBtn, p.AccentBrush);
 
             _statusText.Foreground = p.SecondaryText;
             TextBlock clearTb = _clearDoneBtn.Tag as TextBlock;
@@ -1024,7 +953,6 @@ namespace PinNote
             ThemePalette p = ThemePalette.Get(_data.ThemeIndex);
             _todoStack.Children.Clear();
 
-            // Keep unfinished items at top, completed items at bottom (stable order)
             List<TodoItemData> activeItems = new List<TodoItemData>();
             List<TodoItemData> doneItems = new List<TodoItemData>();
 
@@ -1053,7 +981,6 @@ namespace PinNote
                 _todoStack.Children.Add(CreateTodoRow(doneItems[i], p));
             }
 
-            // Update footer summary
             int activeCount = activeItems.Count;
             int doneCount = doneItems.Count;
             if (activeCount == 0 && doneCount == 0)
@@ -1091,7 +1018,6 @@ namespace PinNote
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 1. Crisp Custom Checkbox
             Border checkBoxBorder = new Border();
             checkBoxBorder.Width = 17;
             checkBoxBorder.Height = 17;
@@ -1123,7 +1049,6 @@ namespace PinNote
             Grid.SetColumn(checkBoxBorder, 0);
             rowGrid.Children.Add(checkBoxBorder);
 
-            // 2. Item Content (Inline Edit or Display TextBlock)
             if (_editingTodoId == item.Id)
             {
                 TextBox editBox = new TextBox();
@@ -1217,7 +1142,6 @@ namespace PinNote
                 rowGrid.Children.Add(tb);
             }
 
-            // 3. Subtle Delete Row Button (revealed on row hover)
             Button delBtn = CreateIconButton(GeoClose, 9.5, "删除此条");
             delBtn.Width = 20;
             delBtn.Height = 20;
@@ -1234,7 +1158,6 @@ namespace PinNote
             Grid.SetColumn(delBtn, 2);
             rowGrid.Children.Add(delBtn);
 
-            // Hover & Right-click menu on row
             rowBorder.MouseEnter += (s, e) =>
             {
                 rowBorder.Background = p.RowHoverBg;
@@ -1287,11 +1210,9 @@ namespace PinNote
         private void ToggleTodoDone(TodoItemData item)
         {
             item.IsDone = !item.IsDone;
-            // Re-order in underlying list so done items sit cleanly after active items
             _data.Todos.Remove(item);
             if (item.IsDone)
             {
-                // Insert at the start of done section
                 int firstDoneIdx = _data.Todos.FindIndex(t => t != null && t.IsDone);
                 if (firstDoneIdx < 0)
                 {
@@ -1304,7 +1225,6 @@ namespace PinNote
             }
             else
             {
-                // Move back to top of active items
                 _data.Todos.Insert(0, item);
             }
 
@@ -1370,21 +1290,6 @@ namespace PinNote
             FocusActiveInput();
         }
 
-        public void ShowWithoutStealingFocus()
-        {
-            _data.IsHidden = false;
-            if (!IsVisible)
-            {
-                Show();
-            }
-            if (WindowState == WindowState.Minimized)
-            {
-                WindowState = WindowState.Normal;
-            }
-            ApplyPinToNative(true);
-            ApplyOpacityToNative();
-        }
-
         public void HideNoteToTray()
         {
             _data.IsHidden = true;
@@ -1392,7 +1297,7 @@ namespace PinNote
             NotifyStateChanged(true);
             if (_onNoteHidden != null)
             {
-                _onNoteHidden(this);
+                _onNoteHidden();
             }
         }
 
