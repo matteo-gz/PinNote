@@ -34,6 +34,10 @@ namespace PinNote
         private System.Windows.Media.ImageSource _wpfWindowIcon;
         private WinForms.NotifyIcon _notifyIcon;
         private WinForms.ContextMenuStrip _trayMenu;
+        private WinForms.ToolStripMenuItem _miThemeRoot;
+        private WinForms.ToolStripMenuItem[] _miThemeItems;
+        private WinForms.ToolStripMenuItem _miOpacityRoot;
+        private WinForms.ToolStripMenuItem[] _miOpacityItems;
         private WinForms.ToolStripMenuItem _miAutoStart;
         private WinForms.ToolStripMenuItem _miSettings;
 
@@ -379,6 +383,42 @@ namespace PinNote
             WinForms.ToolStripMenuItem miResetPos = new WinForms.ToolStripMenuItem("找回便签（重置回屏幕右上角）");
             miResetPos.Click += (s, e) => ResetPositionToMainScreen();
 
+            // Theme submenu
+            _miThemeRoot = new WinForms.ToolStripMenuItem("外观颜色");
+            _miThemeItems = new WinForms.ToolStripMenuItem[ThemePalette.All.Length];
+            for (int i = 0; i < ThemePalette.All.Length; i++)
+            {
+                int capturedIdx = i;
+                WinForms.ToolStripMenuItem item = new WinForms.ToolStripMenuItem(ThemePalette.All[i].Name);
+                item.Click += (s, e) =>
+                {
+                    if (_mainWindow != null)
+                    {
+                        _mainWindow.SetTheme(capturedIdx);
+                    }
+                };
+                _miThemeItems[i] = item;
+                _miThemeRoot.DropDownItems.Add(item);
+            }
+
+            // Opacity submenu
+            _miOpacityRoot = new WinForms.ToolStripMenuItem("背景透明度");
+            _miOpacityItems = new WinForms.ToolStripMenuItem[NoteWindow.OpacityNames.Length];
+            for (int i = 0; i < NoteWindow.OpacityNames.Length; i++)
+            {
+                int capturedLvl = i;
+                WinForms.ToolStripMenuItem item = new WinForms.ToolStripMenuItem(NoteWindow.OpacityNames[i]);
+                item.Click += (s, e) =>
+                {
+                    if (_mainWindow != null)
+                    {
+                        _mainWindow.SetOpacityLevel(capturedLvl);
+                    }
+                };
+                _miOpacityItems[i] = item;
+                _miOpacityRoot.DropDownItems.Add(item);
+            }
+
             _miSettings = new WinForms.ToolStripMenuItem();
             _miSettings.Click += (s, e) => OpenSettingsWindow();
 
@@ -406,6 +446,23 @@ namespace PinNote
 
             _trayMenu.Opening += (s, e) =>
             {
+                int curTheme = (_mainWindow != null) ? _mainWindow.Data.ThemeIndex : 0;
+                int curOpacity = (_mainWindow != null) ? _mainWindow.Data.OpacityLevel : 0;
+
+                _miThemeRoot.Text = string.Format("外观颜色（{0}）", ThemePalette.Get(curTheme).Name);
+                for (int i = 0; i < _miThemeItems.Length; i++)
+                {
+                    _miThemeItems[i].Checked = (curTheme == i);
+                }
+
+                string[] shortPct = new string[] { "100%", "75%", "50%", "25%" };
+                string pctLabel = (curOpacity >= 0 && curOpacity < shortPct.Length) ? shortPct[curOpacity] : "100%";
+                _miOpacityRoot.Text = string.Format("背景透明度（{0}）", pctLabel);
+                for (int i = 0; i < _miOpacityItems.Length; i++)
+                {
+                    _miOpacityItems[i].Checked = (curOpacity == i);
+                }
+
                 _miAutoStart.Checked = IsAutoStartEnabled();
                 _miSettings.Text = string.Format("设置快捷键与自启 ({0})...", GetFormattedCurrentHotKey());
             };
@@ -414,6 +471,8 @@ namespace PinNote
             _trayMenu.Items.Add(miHide);
             _trayMenu.Items.Add(miResetPos);
             _trayMenu.Items.Add(new WinForms.ToolStripSeparator());
+            _trayMenu.Items.Add(_miThemeRoot);
+            _trayMenu.Items.Add(_miOpacityRoot);
             _trayMenu.Items.Add(_miSettings);
             _trayMenu.Items.Add(_miAutoStart);
             _trayMenu.Items.Add(miOpenDataDir);

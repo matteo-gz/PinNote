@@ -7,14 +7,14 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("PinNote")]
 [assembly: AssemblyDescription("Ultra-lightweight native Windows Always-On-Top Sticky & Checklist Note")]
 [assembly: AssemblyProduct("PinNote")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.2.2.0")]
+[assembly: AssemblyFileVersion("1.2.2.0")]
 
 namespace PinNote
 {
     public static class Program
     {
-        public const string AppVersion = "1.2.1";
+        public const string AppVersion = "1.2.2";
         private const string BaseMutexName = @"Local\PinNote_SingleInstance_Mutex_v2_";
         private const string BroadcastMessageName = "PinNote_ActivateExistingInstance_Msg_v2";
 

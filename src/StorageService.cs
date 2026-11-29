@@ -253,7 +253,7 @@ namespace PinNote
             item1.IsDone = false;
 
             TodoItemData item2 = new TodoItemData();
-            item2.Text = "点右上角齿轮可自定义唤醒快捷键、开机自启与查看版本";
+            item2.Text = "右键顶栏或托盘图标可调颜色、透明度与快捷键";
             item2.IsDone = false;
 
             note.Todos.Add(item1);

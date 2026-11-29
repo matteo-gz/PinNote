@@ -133,9 +133,9 @@ namespace PinNote
             {
                 FontSize = 14.5;
             }
-            if (double.IsNaN(Width) || double.IsInfinity(Width) || Width < 302.0)
+            if (double.IsNaN(Width) || double.IsInfinity(Width) || Width < 230.0)
             {
-                Width = 342.0;
+                Width = 330.0;
             }
             if (double.IsNaN(Height) || double.IsInfinity(Height) || Height < 200.0)
             {

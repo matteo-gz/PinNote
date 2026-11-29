@@ -18,8 +18,14 @@ namespace PinNote
         private static readonly Geometry GeoClose = CreateFrozenGeometry("M 6,6 L 18,18 M 18,6 L 6,18");
         private static readonly Geometry GeoCheck = CreateFrozenGeometry("M 4.5,12.5 L 9.5,17.5 L 19.5,6.5");
         private static readonly Geometry GeoPin = CreateFrozenGeometry("M 15,4 L 20,9 L 18.5,10.5 L 17,9.5 L 13.5,13 L 14,17 L 12.5,18.5 L 9.5,15.5 L 5,20 L 4,19 L 8.5,14.5 L 5.5,11.5 L 7,10 L 11,10.5 L 14.5,7 L 13.5,5.5 Z");
-        private static readonly Geometry GeoGear = CreateFrozenGeometry("M 12,3.6 L 12,6.2 M 12,17.8 L 12,20.4 M 3.6,12 L 6.2,12 M 17.8,12 L 20.4,12 M 6.1,6.1 L 7.9,7.9 M 16.1,16.1 L 17.9,17.9 M 17.9,6.1 L 16.1,7.9 M 7.9,16.1 L 6.1,17.9 M 12,6.5 A 5.5,5.5 0 1 1 11.99,6.5 Z M 12,9.8 A 2.2,2.2 0 1 1 11.99,9.8 Z");
-        private static readonly Geometry GeoOpacity = CreateFrozenGeometry("M 12,4 A 8,8 0 1 1 11.99,4 Z M 12,4 L 12,20");
+
+        public static readonly string[] OpacityNames = new string[]
+        {
+            "100%（不透明）",
+            "75%（微透）",
+            "50%（半透）",
+            "25%（极透）"
+        };
 
         private readonly NoteData _data;
         private readonly Func<string> _getHotKeyLabel;
@@ -33,7 +39,7 @@ namespace PinNote
         private bool _suppressTextEvent;
         private string _editingTodoId;
 
-        // Header UI Elements
+        // Ultra-clean Header UI Elements: Only [清单 | 便签] on left, [已置顶 | ✕] on right
         private Border _shadowBorder;
         private Border _rootBorder;
         private Border _headerBorder;
@@ -41,14 +47,9 @@ namespace PinNote
         private TextBlock _modeChecklistText;
         private Border _modeMemoTab;
         private TextBlock _modeMemoText;
-        private Button _btnTheme;
-        private Ellipse _themeDot;
-        private Button _btnOpacity;
-        private TextBlock _opacityLabel;
         private Button _btnPin;
         private Path _pinIconPath;
         private TextBlock _pinLabel;
-        private Button _btnSettings;
         private Button _btnHideNote;
 
         // Checklist Mode Views
@@ -103,8 +104,8 @@ namespace PinNote
             SnapsToDevicePixels = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-            MinWidth = 302;
-            MinHeight = 210;
+            MinWidth = 230;
+            MinHeight = 200;
             Width = _data.Width;
             Height = _data.Height;
 
@@ -147,7 +148,7 @@ namespace PinNote
         {
             Grid outerHost = new Grid();
 
-            // Sibling shadow layer (shown only at 100% opaque so translucent modes stay pure crystal glass, and text never passes through bitmap effect)
+            // Sibling shadow layer (shown only at 100% opaque so translucent modes stay pure crystal glass)
             _shadowBorder = new Border();
             _shadowBorder.Margin = new Thickness(6);
             _shadowBorder.CornerRadius = new CornerRadius(9);
@@ -172,20 +173,21 @@ namespace PinNote
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
             mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            // ================= CLEAN 3-COLUMN HEADER BAR (NEVER CLIPS RIGHT EDGE) =================
+            // ================= MINIMALIST HEADER BAR =================
             _headerBorder = new Border();
             _headerBorder.CornerRadius = new CornerRadius(8, 8, 0, 0);
             _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
             _headerBorder.Padding = new Thickness(8, 0, 8, 0);
             _headerBorder.Background = Brushes.Transparent;
             _headerBorder.MouseLeftButtonDown += OnHeaderMouseLeftButtonDown;
+            _headerBorder.ContextMenu = BuildHeaderContextMenu();
 
             Grid headerGrid = new Grid();
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // Left controls: [ ☑ 清单 | ✎ 便签 ] + Color Dot
+            // Left: [ ☑ 清单 | ✎ 便签 ]
             StackPanel leftBar = new StackPanel();
             leftBar.Orientation = Orientation.Horizontal;
             leftBar.VerticalAlignment = VerticalAlignment.Center;
@@ -198,7 +200,7 @@ namespace PinNote
             };
 
             _modeMemoTab = CreateModeTab("✎ 便签", "自由便签模式：整块随手记 (Ctrl+Tab 切换)", out _modeMemoText);
-            _modeMemoTab.Margin = new Thickness(2, 0, 4, 0);
+            _modeMemoTab.Margin = new Thickness(2, 0, 0, 0);
             _modeMemoTab.MouseLeftButtonDown += (s, e) =>
             {
                 e.Handled = true;
@@ -208,42 +210,13 @@ namespace PinNote
             leftBar.Children.Add(_modeChecklistTab);
             leftBar.Children.Add(_modeMemoTab);
 
-            _themeDot = new Ellipse();
-            _themeDot.Width = 12;
-            _themeDot.Height = 12;
-            _themeDot.StrokeThickness = 1;
-            _btnTheme = CreateCustomButton(_themeDot, "切换便签配色");
-            _btnTheme.Width = 24;
-            _btnTheme.Height = 24;
-            _btnTheme.Padding = new Thickness(0);
-            _btnTheme.Click += (s, e) => CycleTheme();
-            leftBar.Children.Add(_btnTheme);
-
             Grid.SetColumn(leftBar, 0);
             headerGrid.Children.Add(leftBar);
 
-            // Right controls: Opacity + Pin + Settings + Hide(✕)
+            // Right: [ 📌 已置顶 ] + [ ✕ ]
             StackPanel rightBar = new StackPanel();
             rightBar.Orientation = Orientation.Horizontal;
             rightBar.VerticalAlignment = VerticalAlignment.Center;
-
-            StackPanel opacityContent = new StackPanel();
-            opacityContent.Orientation = Orientation.Horizontal;
-            opacityContent.VerticalAlignment = VerticalAlignment.Center;
-            Path opacityPath = CreateVectorIcon(GeoOpacity, 12, 1.5);
-            _opacityLabel = new TextBlock();
-            _opacityLabel.FontSize = 10.5;
-            _opacityLabel.Margin = new Thickness(2, 0, 0, 0);
-            _opacityLabel.VerticalAlignment = VerticalAlignment.Center;
-            opacityContent.Children.Add(opacityPath);
-            opacityContent.Children.Add(_opacityLabel);
-
-            _btnOpacity = CreateCustomButton(opacityContent, "调节背景透明度 (100% / 75% / 50% / 25%)");
-            _btnOpacity.Height = 24;
-            _btnOpacity.Padding = new Thickness(5, 0, 5, 0);
-            _btnOpacity.Tag = opacityPath;
-            _btnOpacity.Click += (s, e) => CycleOpacity();
-            rightBar.Children.Add(_btnOpacity);
 
             StackPanel pinContent = new StackPanel();
             pinContent.Orientation = Orientation.Horizontal;
@@ -259,23 +232,12 @@ namespace PinNote
 
             _btnPin = CreateCustomButton(pinContent, "切换始终置顶 (Ctrl+T)");
             _btnPin.Height = 24;
-            _btnPin.Padding = new Thickness(6, 0, 6, 0);
-            _btnPin.Margin = new Thickness(2, 0, 2, 0);
+            _btnPin.Padding = new Thickness(7, 0, 7, 0);
+            _btnPin.Margin = new Thickness(0, 0, 3, 0);
             _btnPin.Click += (s, e) => TogglePin();
             rightBar.Children.Add(_btnPin);
 
-            _btnSettings = CreateIconButton(GeoGear, 12.5, string.Format("设置与关于 (v{0} · Ctrl+,)", Program.AppVersion));
-            _btnSettings.Click += (s, e) =>
-            {
-                if (_onRequestOpenSettings != null)
-                {
-                    _onRequestOpenSettings();
-                }
-            };
-            rightBar.Children.Add(_btnSettings);
-
             _btnHideNote = CreateIconButton(GeoClose, 11, GetHideButtonTooltip());
-            _btnHideNote.Margin = new Thickness(2, 0, 0, 0);
             _btnHideNote.Click += (s, e) => HideNoteToTray();
             rightBar.Children.Add(_btnHideNote);
 
@@ -296,7 +258,6 @@ namespace PinNote
             _checklistContainer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _checklistContainer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Clean Quick Input Box (Enter to pin, zero redundant + icon)
             _quickInputBorder = new Border();
             _quickInputBorder.Margin = new Thickness(10, 9, 10, 6);
             _quickInputBorder.CornerRadius = new CornerRadius(6);
@@ -338,7 +299,6 @@ namespace PinNote
             Grid.SetRow(_quickInputBorder, 0);
             _checklistContainer.Children.Add(_quickInputBorder);
 
-            // Todo list ScrollViewer
             _todoScrollViewer = new ScrollViewer();
             _todoScrollViewer.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             _todoScrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -350,9 +310,11 @@ namespace PinNote
             Grid.SetRow(_todoScrollViewer, 1);
             _checklistContainer.Children.Add(_todoScrollViewer);
 
-            // Footer status bar
             _footerBorder = new Border();
             _footerBorder.Padding = new Thickness(12, 4, 12, 6);
+            _footerBorder.Background = Brushes.Transparent;
+            _footerBorder.ContextMenu = BuildHeaderContextMenu();
+
             DockPanel footerDock = new DockPanel();
             _statusText = new TextBlock();
             _statusText.FontSize = 11.5;
@@ -395,7 +357,6 @@ namespace PinNote
             _memoContainer.Children.Add(_memoWatermark);
             _memoContainer.Children.Add(_memoTextBox);
 
-            // Subtle bottom-right resize grip dots
             Canvas gripCanvas = CreateResizeGripVisual();
             gripCanvas.HorizontalAlignment = HorizontalAlignment.Right;
             gripCanvas.VerticalAlignment = VerticalAlignment.Bottom;
@@ -410,6 +371,63 @@ namespace PinNote
             _rootBorder.Child = mainGrid;
             outerHost.Children.Add(_rootBorder);
             Content = outerHost;
+        }
+
+        private ContextMenu BuildHeaderContextMenu()
+        {
+            ContextMenu menu = new ContextMenu();
+
+            MenuItem miThemeRoot = new MenuItem { Header = "外观颜色" };
+            MenuItem[] themeItems = new MenuItem[ThemePalette.All.Length];
+            for (int i = 0; i < ThemePalette.All.Length; i++)
+            {
+                int capturedIdx = i;
+                MenuItem sub = new MenuItem { Header = ThemePalette.All[i].Name, IsCheckable = true };
+                sub.Click += (s, e) => SetTheme(capturedIdx);
+                themeItems[i] = sub;
+                miThemeRoot.Items.Add(sub);
+            }
+
+            MenuItem miOpacityRoot = new MenuItem { Header = "背景透明度" };
+            MenuItem[] opacityItems = new MenuItem[OpacityNames.Length];
+            for (int i = 0; i < OpacityNames.Length; i++)
+            {
+                int capturedLevel = i;
+                MenuItem sub = new MenuItem { Header = OpacityNames[i], IsCheckable = true };
+                sub.Click += (s, e) => SetOpacityLevel(capturedLevel);
+                opacityItems[i] = sub;
+                miOpacityRoot.Items.Add(sub);
+            }
+
+            MenuItem miSettings = new MenuItem
+            {
+                Header = string.Format("设置与关于 (v{0})...", Program.AppVersion)
+            };
+            miSettings.Click += (s, e) =>
+            {
+                if (_onRequestOpenSettings != null)
+                {
+                    _onRequestOpenSettings();
+                }
+            };
+
+            menu.Opened += (s, e) =>
+            {
+                for (int i = 0; i < themeItems.Length; i++)
+                {
+                    themeItems[i].IsChecked = (_data.ThemeIndex == i);
+                }
+                for (int i = 0; i < opacityItems.Length; i++)
+                {
+                    opacityItems[i].IsChecked = (_data.OpacityLevel == i);
+                }
+            };
+
+            menu.Items.Add(miThemeRoot);
+            menu.Items.Add(miOpacityRoot);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(miSettings);
+            return menu;
         }
 
         private static Canvas CreateResizeGripVisual()
@@ -749,9 +767,33 @@ namespace PinNote
             }
         }
 
-        private void CycleOpacity()
+        public void SetOpacityLevel(int level)
         {
-            _data.OpacityLevel = (_data.OpacityLevel + 1) % 4;
+            if (level < 0 || level > 3)
+            {
+                level = 0;
+            }
+            if (_data.OpacityLevel == level)
+            {
+                return;
+            }
+            _data.OpacityLevel = level;
+            ApplyTheme();
+            RebuildTodoList();
+            NotifyStateChanged(true);
+        }
+
+        public void SetTheme(int themeIndex)
+        {
+            if (themeIndex < 0 || themeIndex >= ThemePalette.All.Length)
+            {
+                themeIndex = 0;
+            }
+            if (_data.ThemeIndex == themeIndex)
+            {
+                return;
+            }
+            _data.ThemeIndex = themeIndex;
             ApplyTheme();
             RebuildTodoList();
             NotifyStateChanged(true);
@@ -779,38 +821,6 @@ namespace PinNote
             if (_data.OpacityLevel == 2) return 135;
             if (_data.OpacityLevel == 3) return 75;
             return 255;
-        }
-
-        private void UpdateOpacityBadge()
-        {
-            if (_data.OpacityLevel == 0)
-            {
-                _opacityLabel.Text = "";
-                _opacityLabel.Visibility = Visibility.Collapsed;
-            }
-            else if (_data.OpacityLevel == 1)
-            {
-                _opacityLabel.Text = "75%";
-                _opacityLabel.Visibility = Visibility.Visible;
-            }
-            else if (_data.OpacityLevel == 2)
-            {
-                _opacityLabel.Text = "50%";
-                _opacityLabel.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                _opacityLabel.Text = "25%";
-                _opacityLabel.Visibility = Visibility.Visible;
-            }
-        }
-
-        private void CycleTheme()
-        {
-            _data.ThemeIndex = (_data.ThemeIndex + 1) % ThemePalette.All.Length;
-            ApplyTheme();
-            RebuildTodoList();
-            NotifyStateChanged(true);
         }
 
         private void SetMode(int mode)
@@ -871,7 +881,6 @@ namespace PinNote
             byte inputAlpha = GetCurrentInputAlpha();
             byte borderAlpha = (byte)Math.Max((int)headerAlpha, 140);
 
-            // Hide opaque drop-shadow backing plate whenever note is translucent so desktop shows straight through
             _shadowBorder.Visibility = (_data.OpacityLevel == 0) ? Visibility.Visible : Visibility.Collapsed;
 
             SolidColorBrush bodyBg = ThemePalette.WithAlpha(p.WindowBg, bodyAlpha);
@@ -884,20 +893,7 @@ namespace PinNote
             _headerBorder.Background = headerBg;
             _headerBorder.BorderBrush = borderBrush;
 
-            SetIconBrush(_btnSettings, p.SecondaryText);
             SetIconBrush(_btnHideNote, p.PrimaryText);
-
-            Path opacityPath = _btnOpacity.Tag as Path;
-            if (opacityPath != null)
-            {
-                opacityPath.Stroke = p.SecondaryText;
-            }
-            _opacityLabel.Foreground = p.SecondaryText;
-            UpdateOpacityBadge();
-
-            _themeDot.Fill = p.SwatchBrush;
-            _themeDot.Stroke = p.SecondaryText;
-            _btnTheme.ToolTip = string.Format("切换便签颜色（当前：{0}）", p.Name);
 
             if (_data.Mode == 0)
             {
@@ -1030,7 +1026,7 @@ namespace PinNote
             {
                 string hk = _getHotKeyLabel != null ? _getHotKeyLabel() : "Ctrl + Alt + S";
                 _statusText.Text = hk == "未启用"
-                    ? "暂无待办 · 右上角齿轮可设快捷键"
+                    ? "暂无待办 · 右键顶栏或托盘可设"
                     : string.Format("暂无待办 · {0} 随时呼出", hk);
                 _clearDoneBtn.Visibility = Visibility.Collapsed;
             }
