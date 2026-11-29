@@ -2,7 +2,9 @@
 
 一款追求**极致轻量、零暗病、永远钉在眼前防忘**的 Windows 原生桌面置顶便签与待办工具。
 
-基于纯原生 **C# + WPF + Win32 API** 构建，**零第三方库依赖**，生成的独立单文件 `PinNote.exe` 仅 **`~68 KB`**，静置 CPU 占用严格 **`0.0%`**。
+基于纯原生 **C# + WPF + Win32 API** 构建，**零第三方库依赖**，生成的独立单文件 `PinNote.exe` 仅 **`~70 KB`**，静置 CPU 占用严格 **`0.0%`**。
+
+👉 **[前往 Releases 直接下载最新版 `PinNote.exe`](https://github.com/matteo-gz/PinNote/releases/latest)**（免安装，Windows 10 / 11 双击即用）
 
 ---
 
