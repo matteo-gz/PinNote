@@ -1,0 +1,17 @@
+# Build outputs & generated icon
+dist/
+bin/
+obj/
+PinNote.ico
+
+# Portable mode local data
+data/
+portable.flag
+
+# IDE / OS files
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
