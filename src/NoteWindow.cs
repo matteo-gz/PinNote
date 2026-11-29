@@ -34,6 +34,7 @@ namespace PinNote
         private string _editingTodoId;
 
         // Header UI Elements
+        private Border _shadowBorder;
         private Border _rootBorder;
         private Border _headerBorder;
         private Border _modeChecklistTab;
@@ -95,22 +96,22 @@ namespace PinNote
             FontFamily = UiFont;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.CanResize;
-            AllowsTransparency = false;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
             ShowInTaskbar = true;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-            TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
 
-            MinWidth = 290;
-            MinHeight = 200;
+            MinWidth = 302;
+            MinHeight = 210;
             Width = _data.Width;
             Height = _data.Height;
 
             WindowChrome chrome = new WindowChrome();
             chrome.CaptionHeight = 0;
-            chrome.ResizeBorderThickness = new Thickness(6);
-            chrome.GlassFrameThickness = new Thickness(1);
+            chrome.ResizeBorderThickness = new Thickness(8);
+            chrome.GlassFrameThickness = new Thickness(0);
             chrome.CornerRadius = new CornerRadius(0);
             chrome.UseAeroCaptionButtons = false;
             WindowChrome.SetWindowChrome(this, chrome);
@@ -144,7 +145,27 @@ namespace PinNote
 
         private void BuildVisualTree()
         {
+            Grid outerHost = new Grid();
+
+            // Sibling shadow layer (shown only at 100% opaque so translucent modes stay pure crystal glass, and text never passes through bitmap effect)
+            _shadowBorder = new Border();
+            _shadowBorder.Margin = new Thickness(6);
+            _shadowBorder.CornerRadius = new CornerRadius(9);
+            _shadowBorder.Background = Brushes.White;
+            _shadowBorder.IsHitTestVisible = false;
+            System.Windows.Media.Effects.DropShadowEffect shadow = new System.Windows.Media.Effects.DropShadowEffect();
+            shadow.BlurRadius = 10;
+            shadow.ShadowDepth = 2;
+            shadow.Direction = 270;
+            shadow.Color = Colors.Black;
+            shadow.Opacity = 0.22;
+            shadow.Freeze();
+            _shadowBorder.Effect = shadow;
+            outerHost.Children.Add(_shadowBorder);
+
             _rootBorder = new Border();
+            _rootBorder.Margin = new Thickness(6);
+            _rootBorder.CornerRadius = new CornerRadius(9);
             _rootBorder.BorderThickness = new Thickness(1);
 
             Grid mainGrid = new Grid();
@@ -153,6 +174,7 @@ namespace PinNote
 
             // ================= CLEAN 3-COLUMN HEADER BAR (NEVER CLIPS RIGHT EDGE) =================
             _headerBorder = new Border();
+            _headerBorder.CornerRadius = new CornerRadius(8, 8, 0, 0);
             _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
             _headerBorder.Padding = new Thickness(8, 0, 8, 0);
             _headerBorder.Background = Brushes.Transparent;
@@ -216,7 +238,7 @@ namespace PinNote
             opacityContent.Children.Add(opacityPath);
             opacityContent.Children.Add(_opacityLabel);
 
-            _btnOpacity = CreateCustomButton(opacityContent, "调节窗口透明度 (100% / 85% / 68%)");
+            _btnOpacity = CreateCustomButton(opacityContent, "调节背景透明度 (100% / 75% / 50% / 25%)");
             _btnOpacity.Height = 24;
             _btnOpacity.Padding = new Thickness(5, 0, 5, 0);
             _btnOpacity.Tag = opacityPath;
@@ -386,7 +408,8 @@ namespace PinNote
 
             mainGrid.Children.Add(bodyHost);
             _rootBorder.Child = mainGrid;
-            Content = _rootBorder;
+            outerHost.Children.Add(_rootBorder);
+            Content = outerHost;
         }
 
         private static Canvas CreateResizeGripVisual()
@@ -518,9 +541,7 @@ namespace PinNote
         private void OnWindowSourceInitialized(object sender, EventArgs e)
         {
             _hwnd = new WindowInteropHelper(this).Handle;
-            NativeMethods.TryApplyRoundedCorners(_hwnd);
             ApplyPinToNative(true);
-            ApplyOpacityToNative();
         }
 
         private void OnWindowActivated(object sender, EventArgs e)
@@ -730,29 +751,34 @@ namespace PinNote
 
         private void CycleOpacity()
         {
-            _data.OpacityLevel = (_data.OpacityLevel + 1) % 3;
-            ApplyOpacityToNative();
-            UpdateOpacityBadge();
+            _data.OpacityLevel = (_data.OpacityLevel + 1) % 4;
+            ApplyTheme();
+            RebuildTodoList();
             NotifyStateChanged(true);
         }
 
-        private void ApplyOpacityToNative()
+        private byte GetCurrentBodyAlpha()
         {
-            byte alpha = 255;
-            if (_data.OpacityLevel == 1)
-            {
-                alpha = 218; // ~85%
-            }
-            else if (_data.OpacityLevel == 2)
-            {
-                alpha = 174; // ~68%
-            }
+            if (_data.OpacityLevel == 1) return 190; // ~75%
+            if (_data.OpacityLevel == 2) return 122; // ~50%
+            if (_data.OpacityLevel == 3) return 58;  // ~25%
+            return 255;
+        }
 
-            if (_hwnd != IntPtr.Zero)
-            {
-                NativeMethods.ApplyWindowOpacity(_hwnd, alpha);
-            }
-            UpdateOpacityBadge();
+        private byte GetCurrentHeaderAlpha()
+        {
+            if (_data.OpacityLevel == 1) return 212;
+            if (_data.OpacityLevel == 2) return 162;
+            if (_data.OpacityLevel == 3) return 108;
+            return 255;
+        }
+
+        private byte GetCurrentInputAlpha()
+        {
+            if (_data.OpacityLevel == 1) return 195;
+            if (_data.OpacityLevel == 2) return 135;
+            if (_data.OpacityLevel == 3) return 75;
+            return 255;
         }
 
         private void UpdateOpacityBadge()
@@ -764,12 +790,17 @@ namespace PinNote
             }
             else if (_data.OpacityLevel == 1)
             {
-                _opacityLabel.Text = "85%";
+                _opacityLabel.Text = "75%";
+                _opacityLabel.Visibility = Visibility.Visible;
+            }
+            else if (_data.OpacityLevel == 2)
+            {
+                _opacityLabel.Text = "50%";
                 _opacityLabel.Visibility = Visibility.Visible;
             }
             else
             {
-                _opacityLabel.Text = "68%";
+                _opacityLabel.Text = "25%";
                 _opacityLabel.Visibility = Visibility.Visible;
             }
         }
@@ -835,11 +866,23 @@ namespace PinNote
         private void ApplyTheme()
         {
             ThemePalette p = ThemePalette.Get(_data.ThemeIndex);
+            byte bodyAlpha = GetCurrentBodyAlpha();
+            byte headerAlpha = GetCurrentHeaderAlpha();
+            byte inputAlpha = GetCurrentInputAlpha();
+            byte borderAlpha = (byte)Math.Max((int)headerAlpha, 140);
 
-            _rootBorder.Background = p.WindowBg;
-            _rootBorder.BorderBrush = p.WindowBorder;
-            _headerBorder.Background = p.HeaderBg;
-            _headerBorder.BorderBrush = p.WindowBorder;
+            // Hide opaque drop-shadow backing plate whenever note is translucent so desktop shows straight through
+            _shadowBorder.Visibility = (_data.OpacityLevel == 0) ? Visibility.Visible : Visibility.Collapsed;
+
+            SolidColorBrush bodyBg = ThemePalette.WithAlpha(p.WindowBg, bodyAlpha);
+            SolidColorBrush headerBg = ThemePalette.WithAlpha(p.HeaderBg, headerAlpha);
+            SolidColorBrush borderBrush = ThemePalette.WithAlpha(p.WindowBorder, borderAlpha);
+            SolidColorBrush inputBg = ThemePalette.WithAlpha(p.InputBg, inputAlpha);
+
+            _rootBorder.Background = bodyBg;
+            _rootBorder.BorderBrush = borderBrush;
+            _headerBorder.Background = headerBg;
+            _headerBorder.BorderBrush = borderBrush;
 
             SetIconBrush(_btnSettings, p.SecondaryText);
             SetIconBrush(_btnHideNote, p.PrimaryText);
@@ -858,7 +901,7 @@ namespace PinNote
 
             if (_data.Mode == 0)
             {
-                _modeChecklistTab.Background = p.WindowBg;
+                _modeChecklistTab.Background = bodyBg;
                 _modeChecklistText.Foreground = p.PrimaryText;
                 _modeChecklistText.FontWeight = FontWeights.SemiBold;
 
@@ -868,7 +911,7 @@ namespace PinNote
             }
             else
             {
-                _modeMemoTab.Background = p.WindowBg;
+                _modeMemoTab.Background = bodyBg;
                 _modeMemoText.Foreground = p.PrimaryText;
                 _modeMemoText.FontWeight = FontWeights.SemiBold;
 
@@ -896,8 +939,8 @@ namespace PinNote
                 _btnPin.ToolTip = "当前未置顶（点击或按 Ctrl+T 钉在屏幕最顶层）";
             }
 
-            _quickInputBorder.Background = p.InputBg;
-            _quickInputBorder.BorderBrush = p.InputBorder;
+            _quickInputBorder.Background = inputBg;
+            _quickInputBorder.BorderBrush = ThemePalette.WithAlpha(p.InputBorder, borderAlpha);
             _quickInputBox.Foreground = p.PrimaryText;
             _quickInputBox.CaretBrush = p.PrimaryText;
             _quickInputWatermark.Foreground = p.DoneText;
@@ -1037,7 +1080,7 @@ namespace PinNote
             }
             else
             {
-                checkBoxBorder.Background = p.InputBg;
+                checkBoxBorder.Background = ThemePalette.WithAlpha(p.InputBg, GetCurrentInputAlpha());
                 checkBoxBorder.BorderBrush = p.SecondaryText;
             }
 
@@ -1160,7 +1203,7 @@ namespace PinNote
 
             rowBorder.MouseEnter += (s, e) =>
             {
-                rowBorder.Background = p.RowHoverBg;
+                rowBorder.Background = ThemePalette.WithAlpha(p.RowHoverBg, GetCurrentHeaderAlpha());
                 delBtn.Opacity = 0.85;
             };
             rowBorder.MouseLeave += (s, e) =>
@@ -1281,7 +1324,6 @@ namespace PinNote
                 WindowState = WindowState.Normal;
             }
             ApplyPinToNative(false);
-            ApplyOpacityToNative();
             if (_hwnd != IntPtr.Zero)
             {
                 NativeMethods.SetForegroundWindow(_hwnd);

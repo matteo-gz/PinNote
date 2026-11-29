@@ -58,7 +58,7 @@ namespace PinNote
         [DataMember(Order = 4)]
         public bool IsPinned { get; set; }
 
-        // 0 = 100%, 1 = 85%, 2 = 68%
+        // 0 = 100%, 1 = 75%, 2 = 50%, 3 = 25%
         [DataMember(Order = 5)]
         public int OpacityLevel { get; set; }
 
@@ -98,8 +98,8 @@ namespace PinNote
             OpacityLevel = 0;
             FontSize = 14.5;
             HasPosition = false;
-            Width = 330;
-            Height = 350;
+            Width = 342;
+            Height = 360;
             IsHidden = false;
             FreeText = string.Empty;
             Todos = new List<TodoItemData>();
@@ -125,7 +125,7 @@ namespace PinNote
             {
                 ThemeIndex = 0;
             }
-            if (OpacityLevel < 0 || OpacityLevel > 2)
+            if (OpacityLevel < 0 || OpacityLevel > 3)
             {
                 OpacityLevel = 0;
             }
@@ -133,9 +133,9 @@ namespace PinNote
             {
                 FontSize = 14.5;
             }
-            if (double.IsNaN(Width) || double.IsInfinity(Width) || Width < 290.0)
+            if (double.IsNaN(Width) || double.IsInfinity(Width) || Width < 302.0)
             {
-                Width = 330.0;
+                Width = 342.0;
             }
             if (double.IsNaN(Height) || double.IsInfinity(Height) || Height < 200.0)
             {

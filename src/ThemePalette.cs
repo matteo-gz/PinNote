@@ -145,5 +145,17 @@ namespace PinNote
             }
             return All[index];
         }
+
+        public static SolidColorBrush WithAlpha(SolidColorBrush baseBrush, byte alpha)
+        {
+            if (alpha >= 255)
+            {
+                return baseBrush;
+            }
+            Color c = baseBrush.Color;
+            SolidColorBrush b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+            b.Freeze();
+            return b;
+        }
     }
 }
