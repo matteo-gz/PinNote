@@ -21,6 +21,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Prepare Authenticode certificate (optional)
+        shell: powershell
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64)) {
+            Write-Host "WINDOWS_CERT_PFX_BASE64 not set — release will be unsigned (SmartScreen warnings expected)."
+            Write-Host "See docs/code-signing.md to enable signing."
+            "UNSIGNED" | Out-File -FilePath "$env:GITHUB_WORKSPACE\dist-signing-status.txt" -Encoding ascii
+            exit 0
+          }
+
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\pinnote-sign" | Out-Null
+          $pfxPath = Join-Path $env:RUNNER_TEMP "pinnote-sign\codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+
+          "PINNOTE_SIGN_PFX=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # Password may be empty for unprotected PFX files
+          "PINNOTE_SIGN_PASSWORD=$env:WINDOWS_CERT_PASSWORD" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SIGNED" | Out-File -FilePath "$env:GITHUB_WORKSPACE\dist-signing-status.txt" -Encoding ascii
+          Write-Host "Authenticode PFX prepared for build.ps1."
+
       - name: Compile PinNote.exe and package release assets
         shell: powershell
         run: |
@@ -28,10 +51,26 @@ jobs:
           $inputTag = "${{ github.event.inputs.tag }}"
           $verTag = if (-not [string]::IsNullOrWhiteSpace($inputTag)) { $inputTag } else { "${{ github.ref_name }}" }
           $zipPath = "dist\PinNote-$verTag-win.zip"
-          Compress-Archive -Path "dist\PinNote.exe", "README.md" -DestinationPath $zipPath -Force
+          Compress-Archive -Path "dist\PinNote.exe", "README.md", "docs\code-signing.md" -DestinationPath $zipPath -Force
           $hash = (Get-FileHash "dist\PinNote.exe" -Algorithm SHA256).Hash.ToLower()
           "$hash  PinNote.exe" | Out-File -FilePath "dist\SHA256SUMS.txt" -Encoding ascii
-          Write-Host "Packaged $zipPath (SHA256: $hash)"
+
+          $signStatus = "unsigned"
+          if (Test-Path "dist-signing-status.txt") {
+            $signStatus = (Get-Content "dist-signing-status.txt" -Raw).Trim().ToLower()
+          }
+          $notes = @(
+            "PinNote $verTag",
+            "",
+            "- SHA256(``PinNote.exe``) = ``$hash``",
+            "- Authenticode: **$signStatus**",
+            "- Prefer the ZIP asset if your browser warns on a raw ``.exe`` download.",
+            "- Signing / SmartScreen: see ``docs/code-signing.md``."
+          ) -join "`n"
+          # UTF-8 without BOM for gh --notes-file
+          [IO.File]::WriteAllText("$pwd\dist\RELEASE_NOTES.md", $notes)
+
+          Write-Host "Packaged $zipPath (SHA256: $hash, signing: $signStatus)"
 
       - name: Publish GitHub Release
         shell: powershell
@@ -50,5 +89,14 @@ jobs:
           if ($exists) {
             gh release upload $verTag "dist\PinNote.exe" $zipPath "dist\SHA256SUMS.txt" --clobber
           } else {
-            gh release create $verTag "dist\PinNote.exe" $zipPath "dist\SHA256SUMS.txt" --title "PinNote $verTag" --generate-notes
+            gh release create $verTag "dist\PinNote.exe" $zipPath "dist\SHA256SUMS.txt" --title "PinNote $verTag" --notes-file "dist\RELEASE_NOTES.md"
+          }
+
+      - name: Scrub signing material
+        if: always()
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "pinnote-sign"
+          if (Test-Path $dir) {
+            Remove-Item -Recurse -Force $dir
           }

@@ -158,3 +158,71 @@ if ($LASTEXITCODE -ne 0) {
 
 $fileInfo = Get-Item $outExe
 Write-Host ("SUCCESS: Built {0} ({1:N1} KB)" -f $fileInfo.FullName, ($fileInfo.Length / 1KB))
+
+# Optional Authenticode signing (SmartScreen / AV reputation).
+# Local: set PINNOTE_SIGN_PFX to a .pfx path and PINNOTE_SIGN_PASSWORD (optional if PFX has no password).
+# CI: release workflow decodes WINDOWS_CERT_PFX_BASE64 into a temp PFX and sets the same env vars.
+function Find-SignTool {
+    $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+
+    $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+    if (-not (Test-Path $kitRoot)) { return $null }
+
+    $candidates = Get-ChildItem -Path $kitRoot -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+        Sort-Object FullName -Descending
+    if ($candidates -and $candidates.Count -gt 0) {
+        return $candidates[0].FullName
+    }
+    return $null
+}
+
+function Invoke-OptionalAuthenticodeSign([string]$exePath) {
+    $pfxPath = $env:PINNOTE_SIGN_PFX
+    if ([string]::IsNullOrWhiteSpace($pfxPath)) {
+        Write-Host "Skipping Authenticode sign (PINNOTE_SIGN_PFX not set)."
+        return
+    }
+    if (-not (Test-Path $pfxPath)) {
+        throw "PINNOTE_SIGN_PFX points to missing file: $pfxPath"
+    }
+
+    $signtool = Find-SignTool
+    if (-not $signtool) {
+        throw "signtool.exe not found. Install Windows SDK Signing Tools, or run on windows-latest CI."
+    }
+
+    $timestampUrl = $env:PINNOTE_SIGN_TIMESTAMP_URL
+    if ([string]::IsNullOrWhiteSpace($timestampUrl)) {
+        $timestampUrl = "http://timestamp.digicert.com"
+    }
+
+    $signArgs = @(
+        "sign",
+        "/fd", "SHA256",
+        "/td", "SHA256",
+        "/tr", $timestampUrl,
+        "/f", $pfxPath,
+        "/d", "PinNote",
+        "/du", "https://github.com/matteo-gz/PinNote"
+    )
+    if (-not [string]::IsNullOrEmpty($env:PINNOTE_SIGN_PASSWORD)) {
+        $signArgs += @("/p", $env:PINNOTE_SIGN_PASSWORD)
+    }
+    $signArgs += $exePath
+
+    Write-Host "Signing $exePath with Authenticode (SHA256)..."
+    & $signtool @signArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool failed with exit code $LASTEXITCODE"
+    }
+
+    & $signtool @("verify", "/pa", "/v", $exePath)
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool verify failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "Authenticode signature OK."
+}
+
+Invoke-OptionalAuthenticodeSign -exePath $outExe
