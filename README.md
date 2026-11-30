@@ -4,7 +4,9 @@
 
 基于纯原生 **C# + WPF + Win32 API** 构建，**零第三方库依赖**，生成的独立单文件 `PinNote.exe` 仅 **`~70 KB`**，静置 CPU 占用严格 **`0.0%`**。
 
-👉 **[前往 Releases 直接下载最新版 `PinNote.exe`](https://github.com/matteo-gz/PinNote/releases/latest)**（免安装，Windows 10 / 11 双击即用）
+👉 **[前往 Releases 下载最新版 ZIP](https://github.com/matteo-gz/PinNote/releases/latest)**（推荐：`PinNote-v*-win.zip`，解压后双击 `PinNote.exe`；Windows 10 / 11 免安装）
+
+> **关于浏览器 / SmartScreen / 杀软提示**：当前公开构建在未配置代码签名证书时是 **未 Authenticode 签名** 的原生小体积 EXE，容易被标成 “未知发布者 / 有毒 / 恶意软件” 误报。请优先下 ZIP，并用 Release 内 `SHA256SUMS.txt` 校验；完整说明与签名启用步骤见 [`docs/code-signing.md`](docs/code-signing.md)。
 
 ---
 
@@ -33,6 +35,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 约 1 秒即可在 `dist\PinNote.exe` 生成独立单文件成品，双击即用。
+
+可选本地 Authenticode 签名（需自备代码签名证书）：
+
+```powershell
+$env:PINNOTE_SIGN_PFX = "C:\path\to\codesign.pfx"
+$env:PINNOTE_SIGN_PASSWORD = "<pfx-password>"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+CI 发版签名、SmartScreen 声誉与向 Microsoft 提交误报等步骤见 [`docs/code-signing.md`](docs/code-signing.md)。
 
 ---
 

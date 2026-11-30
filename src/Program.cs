@@ -6,9 +6,13 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("PinNote")]
 [assembly: AssemblyDescription("Ultra-lightweight native Windows Always-On-Top Sticky & Checklist Note")]
+[assembly: AssemblyCompany("PinNote")]
 [assembly: AssemblyProduct("PinNote")]
+[assembly: AssemblyCopyright("Copyright (c) PinNote contributors")]
+[assembly: AssemblyTrademark("PinNote")]
 [assembly: AssemblyVersion("1.2.2.0")]
 [assembly: AssemblyFileVersion("1.2.2.0")]
+[assembly: AssemblyInformationalVersion("1.2.2")]
 
 namespace PinNote
 {
